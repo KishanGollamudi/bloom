@@ -6,14 +6,20 @@ use std::sync::{
     Mutex, OnceLock,
 };
 use tauri::{AppHandle, PhysicalPosition, PhysicalSize};
+#[allow(unused_imports)]
+use std::sync::atomic::Ordering;
 
 pub static COMMAND_SENDER: OnceLock<Sender<SystemCommand>> = OnceLock::new();
+#[cfg(target_os = "windows")]
 pub static MAIN_APPBAR_REGISTERED: AtomicBool = AtomicBool::new(false);
+#[cfg(target_os = "windows")]
 pub static DOCK_APPBAR_REGISTERED: AtomicBool = AtomicBool::new(false);
 pub static CURRENT_DOCK_OVERLAP: AtomicI32 = AtomicI32::new(-1);
 pub static CURRENT_NOTCH_OVERLAP: AtomicI32 = AtomicI32::new(-1);
+#[cfg(target_os = "windows")]
 pub static NATIVE_TASKBAR_HIDDEN: AtomicBool = AtomicBool::new(false);
 /// A scoped native tray operation temporarily exposes Explorer's UI to UIA.
+#[cfg(target_os = "windows")]
 pub static TRAY_INTERACTION_ACTIVE: AtomicBool = AtomicBool::new(false);
 /// Set first on every quit/restart path. While windows and webviews are torn
 /// down, Tauri's window table is mutably borrowed; a window call arriving then
@@ -38,12 +44,15 @@ pub static DOCK_SHELL_INTERACTION: AtomicBool = AtomicBool::new(false);
 pub static DOCK_START_PRESS_MS: AtomicI64 = AtomicI64::new(0);
 // The dock window's handle, for the mouse hook to tell whether a press lands
 // on the dock (which closes its own menus) or outside it.
+#[cfg(target_os = "windows")]
 pub static DOCK_HWND: AtomicIsize = AtomicIsize::new(0);
 /// Foreground window before the Add App popup activated the dock, restored
 /// when the popup closes without another app taking focus.
+#[cfg(target_os = "windows")]
 pub static DOCK_PREVIOUS_FOREGROUND: AtomicIsize = AtomicIsize::new(0);
 /// True while the Add App popup needs the dock to stay activatable so its
 /// text field receives keyboard input.
+#[cfg(target_os = "windows")]
 pub static DOCK_KEYBOARD_FOCUS: AtomicBool = AtomicBool::new(false);
 pub static MENU_RECT: Mutex<Option<IntRect>> = Mutex::new(None);
 pub static ICON_CACHE: OnceLock<Mutex<HashMap<String, String>>> = OnceLock::new();
@@ -91,9 +100,12 @@ pub static ONBOARDING_ACTIVE: AtomicBool = AtomicBool::new(false);
 pub static CURRENT_FOREGROUND_FULLSCREEN: AtomicBool = AtomicBool::new(false);
 pub static CURRENT_FOREGROUND_MAXIMIZED: AtomicBool = AtomicBool::new(false);
 
+#[cfg(target_os = "windows")]
 pub static SINGLE_INSTANCE_MUTEX_HANDLE: OnceLock<isize> = OnceLock::new();
+#[cfg(target_os = "windows")]
 pub static SINGLE_INSTANCE_EVENT_HANDLE: OnceLock<isize> = OnceLock::new();
 
+#[cfg(target_os = "windows")]
 pub fn close_single_instance_handles() {
     use windows::Win32::Foundation::CloseHandle;
     use windows::Win32::Foundation::HANDLE;
@@ -112,6 +124,9 @@ pub fn close_single_instance_handles() {
         }
     }
 }
+
+#[cfg(not(target_os = "windows"))]
+pub fn close_single_instance_handles() {}
 
 pub static MAIN_WINDOW_RECT: Mutex<Option<(PhysicalPosition<i32>, PhysicalSize<u32>)>> =
     Mutex::new(None);

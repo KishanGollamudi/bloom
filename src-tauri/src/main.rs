@@ -1,112 +1,109 @@
-#![cfg_attr(not(debug_assertions), windows_subsystem = "windows")]
+#![cfg_attr(
+    all(not(debug_assertions), target_os = "windows"),
+    windows_subsystem = "windows"
+)]
 
+#[cfg(target_os = "windows")]
 mod agent_alerts;
+#[cfg(target_os = "windows")]
 mod battery;
+#[cfg(target_os = "windows")]
 mod bluetooth;
+#[cfg(target_os = "windows")]
 mod buds;
+#[cfg(target_os = "windows")]
 mod commands;
+#[cfg(target_os = "windows")]
 mod diagnostics;
+#[cfg(target_os = "windows")]
 mod dock_extras;
+#[cfg(target_os = "windows")]
 mod i18n;
+#[cfg(target_os = "windows")]
 mod jack;
+#[cfg(target_os = "windows")]
 mod onboarding;
+#[cfg(target_os = "windows")]
 mod services;
+#[cfg(target_os = "windows")]
 mod settings_window;
+#[cfg(target_os = "windows")]
 mod shelf;
+#[cfg(target_os = "windows")]
 mod shelf_preview;
+#[cfg(target_os = "windows")]
 mod state;
+#[cfg(target_os = "windows")]
 mod tray;
+#[cfg(target_os = "windows")]
 mod types;
+#[cfg(target_os = "windows")]
 mod updater;
+#[cfg(target_os = "windows")]
 mod usb;
+#[cfg(target_os = "windows")]
 mod utils;
+#[cfg(target_os = "windows")]
 mod wifi;
+#[cfg(target_os = "windows")]
 mod window_region;
+#[cfg(target_os = "linux")]
+mod linux;
 
+#[cfg(target_os = "windows")]
 use std::sync::atomic::Ordering;
+#[cfg(target_os = "windows")]
 use tauri::Manager;
-use windows::core::BOOL;
-use windows::Win32::System::Console::SetConsoleCtrlHandler;
-use windows::Win32::System::Console::{CTRL_BREAK_EVENT, CTRL_CLOSE_EVENT, CTRL_C_EVENT};
 
+#[cfg(target_os = "windows")]
 use crate::commands::*;
+#[cfg(target_os = "windows")]
 use crate::services::*;
+#[cfg(target_os = "windows")]
 use crate::state::*;
+#[cfg(target_os = "windows")]
 use crate::utils::*;
 
-unsafe extern "system" fn ctrl_handler(ctrl_type: u32) -> BOOL {
+#[cfg(target_os = "windows")]
+unsafe extern "system" fn ctrl_handler(
+    ctrl_type: u32,
+) -> windows::core::BOOL {
+    use windows::Win32::System::Console::{CTRL_BREAK_EVENT, CTRL_CLOSE_EVENT, CTRL_C_EVENT};
     if ctrl_type == CTRL_C_EVENT || ctrl_type == CTRL_BREAK_EVENT || ctrl_type == CTRL_CLOSE_EVENT {
         set_taskbar_visibility(true, true);
         NATIVE_TASKBAR_HIDDEN.store(false, Ordering::Relaxed);
         set_native_osd_suppressed(false);
     }
-    BOOL(0)
+    windows::core::BOOL(0)
 }
 
+#[cfg(target_os = "windows")]
 fn main() {
-    let mut args = std::env::args_os();
-    if args.nth(1).as_deref() == Some(std::ffi::OsStr::new("--taskbar-watchdog")) {
-        if let (Some(pid), Some(marker)) = (args.next(), args.next()) {
-            if let Ok(pid) = pid.to_string_lossy().parse::<u32>() {
-                utils::run_taskbar_watchdog(pid, marker.into());
-            }
-        }
-        return;
-    }
-    unsafe {
-        let _ = SetConsoleCtrlHandler(Some(ctrl_handler), true);
-    }
-
-    // Single-instance enforcement
-    unsafe {
-        use windows::Win32::Foundation::{CloseHandle, GetLastError};
-        use windows::Win32::System::Threading::{
-            CreateEventW, CreateMutexW, OpenEventW, SetEvent, SYNCHRONIZATION_ACCESS_RIGHTS,
-        };
-
-        let mutex_name: Vec<u16> = "BloomSingleInstance"
-            .encode_utf16()
-            .chain(std::iter::once(0))
-            .collect();
-        let event_name: Vec<u16> = "BloomOpenSettings"
-            .encode_utf16()
-            .chain(std::iter::once(0))
-            .collect();
-
-        let h_mutex = CreateMutexW(None, true, windows::core::PCWSTR(mutex_name.as_ptr())).ok();
-        let err = GetLastError();
-
-        if err.0 == 183 {
-            // Another instance is already running — signal it to open settings
-            if let Ok(h_event) = OpenEventW(
-                SYNCHRONIZATION_ACCESS_RIGHTS(0x00100002),
-                false,
-                windows::core::PCWSTR(event_name.as_ptr()),
-            ) {
-                let _ = SetEvent(h_event);
-                let _ = CloseHandle(h_event);
-            }
-            if let Some(h) = h_mutex {
-                let _ = CloseHandle(h);
+    #[cfg(target_os = "windows")]
+    {
+        use windows::Win32::System::Console::SetConsoleCtrlHandler;
+        let mut args = std::env::args_os();
+        if args.nth(1).as_deref() == Some(std::ffi::OsStr::new("--taskbar-watchdog")) {
+            if let (Some(pid), Some(marker)) = (args.next(), args.next()) {
+                if let Ok(pid) = pid.to_string_lossy().parse::<u32>() {
+                    utils::run_taskbar_watchdog(pid, marker.into());
+                }
             }
             return;
         }
-
-        if let Ok(h_event) = CreateEventW(
-            None,
-            false,
-            false,
-            windows::core::PCWSTR(event_name.as_ptr()),
-        ) {
-            let _ = SINGLE_INSTANCE_EVENT_HANDLE.set(h_event.0 as isize);
-        }
-        if let Some(h) = h_mutex {
-            let _ = SINGLE_INSTANCE_MUTEX_HANDLE.set(h.0 as isize);
+        unsafe {
+            let _ = SetConsoleCtrlHandler(Some(ctrl_handler), true);
         }
     }
 
+    #[cfg(target_os = "windows")]
+    windows_single_instance_setup();
+
     diagnostics::initialize();
+
+    #[cfg(target_os = "windows")]
     setup_brightness_worker();
+
     let app = tauri::Builder::default()
         .plugin(tauri_plugin_opener::init())
         .plugin(tauri_plugin_dialog::init())
@@ -243,23 +240,21 @@ fn main() {
             if let Err(error) = onboarding::initialize(app.handle()) {
                 crate::diagnostics::record("onboarding_state", &error);
             }
+
+            #[cfg(target_os = "windows")]
             init_taskbar_marker(app.handle());
-            // Populate the settings cache before anything else: a webview can
-            // invoke save_setting as soon as it loads, which happens before the
-            // rest of this hook runs.
+
             crate::utils::init_settings_cache(app.handle());
             agent_alerts::setup(app.handle());
-            // Crash-recovery: if a previous session was force-killed while the native
-            // taskbar was hidden, restore it now. Runs before the frontend re-hides it
-            // (init_dock fires after a delay), so the flag must be removed first.
-            if taskbar_marker_exists() {
-                restore_taskbar_after_crash();
-                NATIVE_TASKBAR_HIDDEN.store(false, Ordering::Relaxed);
+
+            #[cfg(target_os = "windows")]
+            {
+                if taskbar_marker_exists() {
+                    restore_taskbar_after_crash();
+                    NATIVE_TASKBAR_HIDDEN.store(false, Ordering::Relaxed);
+                }
             }
 
-            // Update check on startup (non-blocking). Always runs so the UI can
-            // show an update badge; auto-install only happens when the user
-            // enabled it and the release has aged past the rollout gate.
             {
                 let app_handle = app.handle().clone();
                 tauri::async_runtime::spawn(async move {
@@ -268,23 +263,22 @@ fn main() {
             }
 
             let window = app.get_webview_window("main").unwrap();
-            // tao rebuilds the extended style from its own flags whenever one
-            // changes (show, hide, ...). With its ignore-cursor flag on, every
-            // rebuild keeps the notch window layered, which its window region
-            // needs to stay transparent; set_click_through then drives the
-            // click-through bit directly. The worst a rebuild does is make the
-            // window click-through until the next cursor update.
             let _ = window.set_ignore_cursor_events(true);
+
+            #[cfg(target_os = "windows")]
             watch_layered_surface(&window);
+
             let dock_win = app.get_webview_window("dock").unwrap();
-            // Same for the dock window, which has a region too.
             let _ = dock_win.set_ignore_cursor_events(true);
-            watch_layered_surface(&dock_win);
-            if let Ok(hwnd) = dock_win.hwnd() {
-                DOCK_HWND.store(hwnd.0 as isize, Ordering::Relaxed);
+
+            #[cfg(target_os = "windows")]
+            {
+                watch_layered_surface(&dock_win);
+                if let Ok(hwnd) = dock_win.hwnd() {
+                    DOCK_HWND.store(hwnd.0 as isize, Ordering::Relaxed);
+                }
             }
 
-            // Sync window rects initially and on event
             let win_clone = window.clone();
             let update_main_rect = move || {
                 if let (Ok(p), Ok(s)) = (win_clone.outer_position(), win_clone.outer_size()) {
@@ -314,13 +308,10 @@ fn main() {
                     sync_overlays(&handle_for_events);
                 }
                 tauri::WindowEvent::ScaleFactorChanged { .. } => {
-                    // Re-evaluate against the configured notch mode instead of
-                    // registering unconditionally: on wake / display re-init a
-                    // scale change in smart/peek mode must not reserve the top
-                    // strip (issue #109).
                     let h = handle_for_events.clone();
                     tauri::async_runtime::spawn(async move {
                         tokio::time::sleep(std::time::Duration::from_millis(500)).await;
+                        #[cfg(target_os = "windows")]
                         reconcile_main_appbar(&h);
                         sync_overlays(&h);
                     });
@@ -342,6 +333,7 @@ fn main() {
                 }
                 tauri::WindowEvent::ScaleFactorChanged { .. } => {
                     let h = handle_for_dock_events.clone();
+                    #[cfg(target_os = "windows")]
                     if DOCK_APPBAR_REGISTERED.load(Ordering::Relaxed) {
                         let w = dock_for_events.clone();
                         tauri::async_runtime::spawn(async move {
@@ -349,9 +341,11 @@ fn main() {
                             register_dock_appbar(w);
                             sync_overlays(&h);
                         });
-                    } else {
-                        sync_overlays(&h);
+                        return;
                     }
+                    #[cfg(not(target_os = "windows"))]
+                    let _ = dock_for_events;
+                    sync_overlays(&h);
                 }
                 tauri::WindowEvent::CloseRequested { api, .. } => {
                     api.prevent_close();
@@ -360,17 +354,11 @@ fn main() {
                 _ => {}
             });
 
-            // Size the overlay before it becomes layered below:
-            // watch_layered_surface's listener misses resizes made during setup.
             sync_overlays(app.handle());
 
-            // Initialize the overlay window — on Windows, set_position doesn't
-            // take effect on a window that has never been shown. Show it once
-            // to register it with the compositor, then hide immediately.
             if let Some(ov_win) = app.get_webview_window("overlay") {
-                // Layered from the start, like the notch and dock (see
-                // set_click_through): the overlay has a window region too.
                 let _ = ov_win.set_ignore_cursor_events(true);
+                #[cfg(target_os = "windows")]
                 watch_layered_surface(&ov_win);
                 let _ = ov_win.show();
                 let _ = ov_win.hide();
@@ -383,49 +371,50 @@ fn main() {
                 });
             }
 
+            #[cfg(target_os = "windows")]
             watch_webview_processes(app.handle());
+
             setup_mouse_hook(app.handle().clone());
             setup_display_change_monitor(app.handle().clone());
+
+            #[cfg(target_os = "windows")]
             setup_window_change_hook(app.handle().clone());
+
             {
                 let _ = crate::state::THUMBNAIL_CACHE
                     .set(std::sync::Mutex::new(std::collections::HashMap::new()));
                 let _ = crate::state::FOCUS_TIMESTAMPS
                     .set(std::sync::Mutex::new(std::collections::HashMap::new()));
-                // Initialize before the scan so its results are actually stored.
                 let _ = crate::state::INSTALLED_APPS_CACHE.set(std::sync::Mutex::new(Vec::new()));
             }
+
+            #[cfg(target_os = "windows")]
             setup_thumbnail_capture(app.handle().clone());
+
             trigger_app_scan();
             let tx = setup_system_worker(app.handle().clone());
             let _ = COMMAND_SENDER.set(tx.clone());
-            services::setup_keyboard_hook(app.handle().clone());
-            setup_taskbar_hook();
+
+            #[cfg(target_os = "windows")]
+            {
+                services::setup_keyboard_hook(app.handle().clone());
+                setup_taskbar_hook();
+            }
+
             setup_audio_visualization(app.handle().clone());
             setup_settings_watcher(app.handle().clone());
             diagnostics::record("services_ready", "hooks and settings watcher initialized");
-            wifi::setup_wifi_notifications(app.handle().clone());
-            bluetooth::setup_bluetooth_notifications(app.handle().clone());
-            usb::setup_usb_notifications(app.handle().clone());
-            jack::setup_jack_notifications(app.handle().clone());
 
-            // Listen for second-instance signal to open settings
-            if let Some(&h_event) = SINGLE_INSTANCE_EVENT_HANDLE.get() {
-                if h_event != 0 {
-                    let app_handle = app.handle().clone();
-                    std::thread::spawn(move || {
-                        use windows::Win32::Foundation::{HANDLE, WAIT_OBJECT_0};
-                        use windows::Win32::System::Threading::{WaitForSingleObject, INFINITE};
-                        let h_event = HANDLE(h_event as *mut _);
-                        loop {
-                            let result = unsafe { WaitForSingleObject(h_event, INFINITE) };
-                            if result == WAIT_OBJECT_0 {
-                                crate::commands::open_settings_window(app_handle.clone());
-                            }
-                        }
-                    });
-                }
+            #[cfg(target_os = "windows")]
+            {
+                wifi::setup_wifi_notifications(app.handle().clone());
+                bluetooth::setup_bluetooth_notifications(app.handle().clone());
+                usb::setup_usb_notifications(app.handle().clone());
+                jack::setup_jack_notifications(app.handle().clone());
             }
+
+            #[cfg(target_os = "windows")]
+            windows_second_instance_listener(app.handle());
 
             {
                 use tauri::menu::{Menu, MenuItem};
@@ -452,25 +441,29 @@ fn main() {
                         "quit" => {
                             diagnostics::record("shutdown", "source=tray");
                             SHUTTING_DOWN.store(true, Ordering::Relaxed);
-                            crate::commands::release_appbars(&ah);
-                            set_taskbar_visibility(true, true);
-                            NATIVE_TASKBAR_HIDDEN.store(false, Ordering::Relaxed);
-                            set_native_osd_suppressed(false);
-
+                            #[cfg(target_os = "windows")]
+                            {
+                                crate::commands::release_appbars(&ah);
+                                set_taskbar_visibility(true, true);
+                                NATIVE_TASKBAR_HIDDEN.store(false, Ordering::Relaxed);
+                                set_native_osd_suppressed(false);
+                            }
                             ah.exit(0);
                         }
                         "restart" => {
                             diagnostics::record("restart", "source=tray");
                             SHUTTING_DOWN.store(true, Ordering::Relaxed);
-                            crate::commands::release_appbars(&ah);
-                            if let Some(w) = ah.get_webview_window("settings") {
-                                let _ = w.destroy();
+                            #[cfg(target_os = "windows")]
+                            {
+                                crate::commands::release_appbars(&ah);
+                                if let Some(w) = ah.get_webview_window("settings") {
+                                    let _ = w.destroy();
+                                }
+                                set_taskbar_visibility(true, true);
+                                NATIVE_TASKBAR_HIDDEN.store(false, Ordering::Relaxed);
+                                set_native_osd_suppressed(false);
+                                close_single_instance_handles();
                             }
-                            set_taskbar_visibility(true, true);
-                            NATIVE_TASKBAR_HIDDEN.store(false, Ordering::Relaxed);
-                            set_native_osd_suppressed(false);
-                            close_single_instance_handles();
-
                             ah.restart();
                         }
                         "settings" => {
@@ -497,9 +490,85 @@ fn main() {
     app.run(|_, event| {
         if let tauri::RunEvent::Exit = event {
             diagnostics::record("exit", "restoring native taskbar");
-            set_taskbar_visibility(true, true);
-            NATIVE_TASKBAR_HIDDEN.store(false, Ordering::Relaxed);
-            set_native_osd_suppressed(false);
+            #[cfg(target_os = "windows")]
+            {
+                set_taskbar_visibility(true, true);
+                NATIVE_TASKBAR_HIDDEN.store(false, Ordering::Relaxed);
+                set_native_osd_suppressed(false);
+            }
         }
     });
+}
+
+#[cfg(target_os = "linux")]
+fn main() {
+    linux::run();
+}
+
+#[cfg(target_os = "windows")]
+fn windows_single_instance_setup() {
+    use windows::Win32::Foundation::{CloseHandle, GetLastError};
+    use windows::Win32::System::Threading::{
+        CreateEventW, CreateMutexW, OpenEventW, SetEvent, SYNCHRONIZATION_ACCESS_RIGHTS,
+    };
+    unsafe {
+        let mutex_name: Vec<u16> = "BloomSingleInstance"
+            .encode_utf16()
+            .chain(std::iter::once(0))
+            .collect();
+        let event_name: Vec<u16> = "BloomOpenSettings"
+            .encode_utf16()
+            .chain(std::iter::once(0))
+            .collect();
+
+        let h_mutex = CreateMutexW(None, true, windows::core::PCWSTR(mutex_name.as_ptr())).ok();
+        let err = GetLastError();
+
+        if err.0 == 183 {
+            if let Ok(h_event) = OpenEventW(
+                SYNCHRONIZATION_ACCESS_RIGHTS(0x00100002),
+                false,
+                windows::core::PCWSTR(event_name.as_ptr()),
+            ) {
+                let _ = SetEvent(h_event);
+                let _ = CloseHandle(h_event);
+            }
+            if let Some(h) = h_mutex {
+                let _ = CloseHandle(h);
+            }
+            std::process::exit(0);
+        }
+
+        if let Ok(h_event) = CreateEventW(
+            None,
+            false,
+            false,
+            windows::core::PCWSTR(event_name.as_ptr()),
+        ) {
+            let _ = SINGLE_INSTANCE_EVENT_HANDLE.set(h_event.0 as isize);
+        }
+        if let Some(h) = h_mutex {
+            let _ = SINGLE_INSTANCE_MUTEX_HANDLE.set(h.0 as isize);
+        }
+    }
+}
+
+#[cfg(target_os = "windows")]
+fn windows_second_instance_listener(app: &tauri::AppHandle) {
+    if let Some(&h_event) = SINGLE_INSTANCE_EVENT_HANDLE.get() {
+        if h_event != 0 {
+            let app_handle = app.clone();
+            std::thread::spawn(move || {
+                use windows::Win32::Foundation::{HANDLE, WAIT_OBJECT_0};
+                use windows::Win32::System::Threading::{WaitForSingleObject, INFINITE};
+                let h_event = HANDLE(h_event as *mut _);
+                loop {
+                    let result = unsafe { WaitForSingleObject(h_event, INFINITE) };
+                    if result == WAIT_OBJECT_0 {
+                        crate::commands::open_settings_window(app_handle.clone());
+                    }
+                }
+            });
+        }
+    }
 }

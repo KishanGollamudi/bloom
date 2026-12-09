@@ -4,11 +4,14 @@ on:
   push:
     branches:
       - fedora-44
+      - main
   workflow_dispatch:
 
 jobs:
   build-appimage:
-    runs-on: ubuntu-24.04
+    runs-on: ubuntu-22.04
+    env:
+      APPIMAGE_EXTRACT_AND_RUN: "1"
     steps:
       - name: Checkout repository
         uses: actions/checkout@v4
@@ -23,13 +26,19 @@ jobs:
             librsvg2-dev \
             libssl-dev \
             patchelf \
-            file
+            file \
+            xdg-utils
 
       - name: Setup Bun
         uses: oven-sh/setup-bun@v2
 
       - name: Setup Rust toolchain
         uses: dtolnay/rust-toolchain@stable
+
+      - name: Rust cache
+        uses: swatinem/rust-cache@v2
+        with:
+          workspaces: "./src-tauri -> target"
 
       - name: Install frontend dependencies
         run: bun install --frozen-lockfile

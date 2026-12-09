@@ -1385,7 +1385,11 @@ function App() {
 					try {
 						if (dockEnabled) {
 							if (!appliedDock.current?.enabled) {
-								await invoke("init_dock", { mode: dockMode });
+								if (initialSystemSyncDone.current) {
+									await invoke("toggle_dock", { enable: true });
+								} else {
+									await invoke("init_dock", { mode: dockMode });
+								}
 								appliedDock.current = { enabled: true, mode: dockMode };
 							} else if (appliedDock.current.mode !== dockMode) {
 								await invoke("change_dock_mode", { mode: dockMode });

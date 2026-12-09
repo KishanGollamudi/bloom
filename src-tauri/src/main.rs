@@ -502,6 +502,7 @@ fn main() {
 
 #[cfg(target_os = "linux")]
 fn main() {
+    std::env::set_var("GDK_BACKEND", "x11");
     linux::run();
 }
 

@@ -308,6 +308,7 @@ fn emit_media(app: &AppHandle) {
 #[tauri::command]
 pub fn open_settings_window(app: AppHandle) -> Result<(), String> {
     if let Some(window) = app.get_webview_window("settings") {
+        window.center().map_err(|error| error.to_string())?;
         window.show().map_err(|error| error.to_string())?;
         window.set_focus().map_err(|error| error.to_string())?;
     } else {
@@ -319,6 +320,7 @@ pub fn open_settings_window(app: AppHandle) -> Result<(), String> {
         .title("Bloom Settings")
         .inner_size(740.0, 560.0)
         .decorations(false)
+        .center()
         .build()
         .map_err(|error| error.to_string())?;
     }
@@ -335,7 +337,7 @@ pub fn set_ignore_cursor_events(window: Window, ignore: bool) -> Result<(), Stri
 #[tauri::command]
 pub fn init_dock(app: AppHandle, _mode: String) {
     if let Some(window) = app.get_webview_window("dock") {
-        let _ = window.show();
+        let _ = window.hide();
     }
 }
 
@@ -515,14 +517,26 @@ pub fn run() {
             toggle_dock
         ])
         .setup(|app| {
-            for label in ["main", "dock"] {
-                if let Some(window) = app.get_webview_window(label) {
-                    let _ = window.show();
-                }
+            if let Some(window) = app.get_webview_window("main") {
+                let monitor = window
+                    .primary_monitor()?
+                    .ok_or_else(|| std::io::Error::other("Primary monitor is unavailable"))?;
+                let size = window.outer_size()?;
+                let monitor_position = monitor.position();
+                let monitor_size = monitor.size();
+                let x =
+                    monitor_position.x + (monitor_size.width as i32 - size.width as i32) / 2;
+                let y = monitor_position.y + 32;
+                window.set_position(tauri::PhysicalPosition::new(x, y))?;
+                window.set_always_on_top(true)?;
+                window.set_skip_taskbar(true)?;
+                window.show()?;
+            }
+            if let Some(window) = app.get_webview_window("dock") {
+                window.hide()?;
             }
             if let Some(window) = app.get_webview_window("overlay") {
-                let _ = window.show();
-                let _ = window.hide();
+                window.hide()?;
             }
             let app_handle = app.handle().clone();
             tauri::async_runtime::spawn(async move {

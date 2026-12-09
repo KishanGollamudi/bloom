@@ -127,7 +127,7 @@ fn battery_details() -> Result<BatteryDetails, String> {
                 .or_else(|| read_power_value(&path, "energy_full_design"));
             details.health_percent = full
                 .zip(design)
-                .filter(|(full, design)| *design > 0)
+                .filter(|(_full, design)| *design > 0)
                 .map(|(full, design)| ((full.saturating_mul(100) / design).min(100)) as u8);
         } else if fs::read_to_string(path.join("online"))
             .ok()

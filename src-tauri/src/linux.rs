@@ -335,21 +335,43 @@ pub fn set_ignore_cursor_events(window: Window, ignore: bool) -> Result<(), Stri
 }
 
 #[tauri::command]
-pub fn init_dock(app: AppHandle, _mode: String) {
-    if let Some(window) = app.get_webview_window("dock") {
-        let _ = window.hide();
-    }
-}
+pub fn init_dock(_app: AppHandle, _mode: String) {}
 
 #[tauri::command]
-pub fn toggle_dock(app: AppHandle, enable: bool) {
-    if let Some(window) = app.get_webview_window("dock") {
-        if enable {
-            let _ = window.show();
-        } else {
-            let _ = window.hide();
+pub fn toggle_dock(app: AppHandle, enable: bool) -> Result<(), String> {
+    if !enable {
+        if let Some(window) = app.get_webview_window("dock") {
+            window.destroy().map_err(|error| error.to_string())?;
         }
+        return Ok(());
     }
+
+    let window = if let Some(window) = app.get_webview_window("dock") {
+        window
+    } else {
+        WebviewWindowBuilder::new(
+            &app,
+            "dock",
+            WebviewUrl::App("dock.html".into()),
+        )
+        .title("Bloom Dock")
+        .inner_size(1920.0, 600.0)
+        .position(0.0, 480.0)
+        .decorations(false)
+        .transparent(true)
+        .resizable(false)
+        .maximizable(false)
+        .minimizable(false)
+        .closable(false)
+        .always_on_top(true)
+        .visible_on_all_workspaces(true)
+        .skip_taskbar(true)
+        .shadow(false)
+        .visible(true)
+        .build()
+        .map_err(|error| error.to_string())?
+    };
+    window.show().map_err(|error| error.to_string())
 }
 
 #[tauri::command]
@@ -531,12 +553,6 @@ pub fn run() {
                 window.set_always_on_top(true)?;
                 window.set_skip_taskbar(true)?;
                 window.show()?;
-            }
-            if let Some(window) = app.get_webview_window("dock") {
-                window.hide()?;
-            }
-            if let Some(window) = app.get_webview_window("overlay") {
-                window.hide()?;
             }
             let app_handle = app.handle().clone();
             tauri::async_runtime::spawn(async move {
